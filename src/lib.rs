@@ -1,32 +1,21 @@
 // Copyright (C) 2026 Jorge Andre Castro
-//
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 2 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
 
 #![deny(missing_docs)]
 #![forbid(unsafe_code)]
 
 //! # EasySearch
 //!
-//! `easysearch` est une bibliothèque légère de recherche floue (fuzzy
-//! search), conçue pour le projet Hodoe. Elle permet de trouver des
-//! résultats pertinents même en présence de fautes de frappe, en combinant
-//! la distance de Levenshtein (nombre minimal de modifications entre deux
-//! chaînes) et un score de similarité normalisé.
+//! `easysearch` is a lightweight fuzzy search library designed for the Hodoe
+//! project. It finds relevant results even in the presence of typos by
+//! combining the Levenshtein distance (the minimum number of edits between
+//! two strings) with a normalized similarity score.
 //!
-//! La comparaison utilise une similarité "partielle" : une requête courte
-//! est comparée à la meilleure sous-fenêtre du candidat plutôt qu'au
-//! candidat entier, ce qui permet de bien noter un terme court apparaissant
-//! n'importe où dans un texte plus long (ex: "andr" dans "Andre Dubois").
+//! The comparison uses "partial" similarity: a short query is compared with
+//! the candidate's best matching window instead of the entire candidate.
+//! This gives a good score to a short term appearing anywhere in a longer
+//! text (for example, "andr" in "Andre Dubois").
 //!
-//! ## Exemple d'utilisation
+//! ## Usage Example
 //!
 //! ```rust
 //! use easysearch::{SearchConfig, search};
@@ -40,29 +29,29 @@
 
 use std::cmp::min;
 
-/// Configuration des seuils de recherche floue d'EasySearch.
+/// Configuration for EasySearch's fuzzy search thresholds.
 ///
-/// Toutes les valeurs par défaut sont accessibles via [`SearchConfig::default`],
-/// et peuvent être surchargées individuellement grâce aux méthodes `with_*`
-/// (pattern builder), comme dans `ethosfeed::EthosConfig`.
+/// All default values are available through [`SearchConfig::default`] and can
+/// be overridden individually through the `with_*` methods (builder pattern),
+/// as in `ethosfeed::EthosConfig`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SearchConfig {
-    /// Score de similarité minimal (0.0 à 1.0) en dessous duquel un candidat
-    /// est exclu des résultats. `1.0` signifie correspondance exacte.
+    /// Minimum similarity score (0.0 to 1.0) below which a candidate is
+    /// excluded from the results. `1.0` means an exact match.
     pub min_similarity: f64,
-    /// Nombre maximal de résultats retournés, triés par pertinence décroissante.
+    /// Maximum number of results returned, sorted by decreasing relevance.
     pub max_results: usize,
-    /// Si `true`, la comparaison ignore la casse (majuscules/minuscules).
+    /// If `true`, comparison ignores letter case.
     pub case_insensitive: bool,
-    /// Bonus de score additionnel accordé quand le candidat commence
-    /// exactement par la requête (utile pour prioriser l'auto-complétion).
+    /// Additional score bonus awarded when the candidate starts exactly with
+    /// the query (useful for prioritizing autocomplete).
     pub prefix_bonus: f64,
 }
 
 impl Default for SearchConfig {
-    /// Initialise la configuration avec des seuils standards : tolère les
-    /// fautes de frappe courantes (similarité minimale de 0.5), ignore la
-    /// casse, et retourne jusqu'à 10 résultats.
+    /// Initializes the configuration with standard thresholds: tolerates
+    /// common typos (minimum similarity of 0.5), ignores case, and returns up
+    /// to 10 results.
     fn default() -> Self {
         Self {
             min_similarity: 0.5,
@@ -74,49 +63,48 @@ impl Default for SearchConfig {
 }
 
 impl SearchConfig {
-    /// Retourne une copie de la configuration avec un nouveau seuil de similarité minimal.
+    /// Returns a copy of the configuration with a new minimum similarity threshold.
     pub fn with_min_similarity(mut self, min_similarity: f64) -> Self {
         self.min_similarity = min_similarity.clamp(0.0, 1.0);
         self
     }
 
-    /// Retourne une copie de la configuration avec un nouveau nombre maximal de résultats.
+    /// Returns a copy of the configuration with a new maximum number of results.
     pub fn with_max_results(mut self, max_results: usize) -> Self {
         self.max_results = max_results;
         self
     }
 
-    /// Retourne une copie de la configuration avec la sensibilité à la casse activée/désactivée.
+    /// Returns a copy of the configuration with case sensitivity enabled or disabled.
     pub fn with_case_insensitive(mut self, case_insensitive: bool) -> Self {
         self.case_insensitive = case_insensitive;
         self
     }
 
-    /// Retourne une copie de la configuration avec un nouveau bonus de préfixe.
+    /// Returns a copy of the configuration with a new prefix bonus.
     pub fn with_prefix_bonus(mut self, prefix_bonus: f64) -> Self {
         self.prefix_bonus = prefix_bonus;
         self
     }
 }
 
-/// Résultat d'une recherche floue : le texte candidat retenu, accompagné de
-/// son score de pertinence.
+/// The result of a fuzzy search: the selected candidate text accompanied by
+/// its relevance score.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SearchResult<'a> {
-    /// Le texte candidat original (référence vers l'entrée fournie à [`search`]).
+    /// The original candidate text (a reference to the input provided to [`search`]).
     pub text: &'a str,
-    /// Score de pertinence final, entre 0.0 et potentiellement un peu plus
-    /// de 1.0 grâce au bonus de préfixe. Plus le score est élevé, plus le
-    /// résultat est pertinent.
+    /// Final relevance score, between 0.0 and potentially slightly above 1.0
+    /// due to the prefix bonus. A higher score means a more relevant result.
     pub score: f64,
 }
 
-/// Calcule la distance de Levenshtein entre deux chaînes : le nombre minimal
-/// d'insertions, suppressions ou substitutions de caractères nécessaires
-/// pour transformer l'une en l'autre.
+/// Calculates the Levenshtein distance between two strings: the minimum
+/// number of character insertions, deletions, or substitutions needed to
+/// transform one string into the other.
 ///
-/// La complexité est O(n*m) en temps et en mémoire, où n et m sont les
-/// longueurs des deux chaînes (en nombre de caractères, pas d'octets).
+/// The complexity is O(n*m) in time and memory, where n and m are the lengths
+/// of the two strings (in characters, not bytes).
 pub fn levenshtein_distance(a: &str, b: &str) -> usize {
     let a_chars: Vec<char> = a.chars().collect();
     let b_chars: Vec<char> = b.chars().collect();
@@ -147,34 +135,34 @@ pub fn levenshtein_distance(a: &str, b: &str) -> usize {
     previous_row[b_len]
 }
 
-/// Calcule un score de similarité normalisé entre 0.0 (complètement
-/// différent) et 1.0 (identique), à partir de la distance de Levenshtein
-/// relative à la longueur de la plus longue des deux chaînes.
+/// Calculates a normalized similarity score between 0.0 (completely
+/// different) and 1.0 (identical), based on the Levenshtein distance relative
+/// to the length of the longer string.
 ///
-/// Cette comparaison est "totale" : elle considère les deux chaînes dans
-/// leur intégralité. Pour comparer une requête courte à l'intérieur d'un
-/// texte plus long, préférez [`partial_similarity`].
+/// This is a "full" comparison: it considers both strings in their entirety.
+/// To compare a short query against the inside of a longer text, use
+/// [`partial_similarity`] instead.
 pub fn similarity(a: &str, b: &str) -> f64 {
     let max_len = a.chars().count().max(b.chars().count());
     if max_len == 0 {
-        return 1.0; // deux chaînes vides sont considérées identiques
+        return 1.0; // two empty strings are considered identical
     }
 
     let distance = levenshtein_distance(a, b);
     1.0 - (distance as f64 / max_len as f64)
 }
 
-/// Calcule un score de similarité "partiel" : compare `query` à la meilleure
-/// sous-fenêtre de `text` de longueur égale à `query`, plutôt qu'à `text`
-/// dans son intégralité.
+/// Calculates a "partial" similarity score: compares `query` with the best
+/// window in `text` that is the same length as `query`, rather than with
+/// `text` in its entirety.
 ///
-/// Permet de bien noter un terme court apparaissant n'importe où dans un
-/// texte plus long (ex: "andr" dans "andre dubois" obtient un score élevé,
-/// alors qu'une comparaison directe des deux chaînes entières donnerait un
-/// score faible à cause de la grande différence de longueur).
+/// This gives a good score to a short term appearing anywhere in a longer
+/// text (for example, "andr" in "andre dubois" gets a high score, whereas
+/// directly comparing the two full strings would get a low score because of
+/// the large difference in length).
 ///
-/// Si `query` est plus longue ou de même longueur que `text`, se comporte
-/// comme [`similarity`] (comparaison directe des deux chaînes entières).
+/// If `query` is longer than or equal to `text`, it behaves like
+/// [`similarity`] (direct comparison of the two full strings).
 pub fn partial_similarity(query: &str, text: &str) -> f64 {
     let query_chars: Vec<char> = query.chars().collect();
     let text_chars: Vec<char> = text.chars().collect();
@@ -201,11 +189,11 @@ pub fn partial_similarity(query: &str, text: &str) -> f64 {
     best_score
 }
 
-/// Recherche les candidats les plus similaires à `query` parmi `candidates`,
-/// selon la configuration fournie.
+/// Searches `candidates` for entries most similar to `query`, according to
+/// the supplied configuration.
 ///
-/// Les résultats sont triés par score décroissant, filtrés selon
-/// `config.min_similarity`, et limités à `config.max_results` entrées.
+/// Results are sorted by decreasing score, filtered according to
+/// `config.min_similarity`, and limited to `config.max_results` entries.
 pub fn search<'a>(
     query: &str,
     candidates: &[&'a str],
@@ -248,12 +236,12 @@ pub fn search<'a>(
     results
 }
 
-/// Variante de [`search`] qui applique la recherche floue à un champ
-/// spécifique d'objets structurés, plutôt qu'à de simples chaînes.
+/// Variant of [`search`] that applies fuzzy search to a specific field of
+/// structured objects rather than simple strings.
 ///
-/// Utile pour rechercher parmi des enregistrements complets (ex: posts,
-/// profils) en indiquant comment en extraire le texte à comparer, tout en
-/// retournant l'objet original entier dans le résultat.
+/// Useful for searching complete records (for example, posts or profiles)
+/// by indicating how to extract the text to compare, while returning the
+/// complete original object in the result.
 ///
 /// # Exemple
 ///
@@ -314,18 +302,18 @@ where
     results
 }
 
-/// Résultat de [`search_by`] : l'élément original retenu, accompagné de son
-/// score de pertinence.
+/// Result of [`search_by`]: the selected original item accompanied by its
+/// relevance score.
 #[derive(Debug, Clone)]
 pub struct SearchByResult<'a, T> {
-    /// L'élément original (référence vers l'entrée fournie à [`search_by`]).
+    /// The original item (a reference to the input provided to [`search_by`]).
     pub item: &'a T,
-    /// Score de pertinence final, voir [`SearchResult::score`].
+    /// Final relevance score; see [`SearchResult::score`].
     pub score: f64,
 }
 
 // ============================================================================
-// TESTS UNITAIRES
+// UNIT TESTS
 // ============================================================================
 #[cfg(test)]
 mod tests {
@@ -378,13 +366,13 @@ mod tests {
     #[test]
     fn test_partial_similarity_finds_short_query_in_long_text() {
         let score = partial_similarity("andr", "andre dubois");
-        assert!(score > 0.9, "score attendu > 0.9, obtenu {score}");
+        assert!(score > 0.9, "expected score > 0.9, got {score}");
     }
 
     #[test]
     fn test_partial_similarity_falls_back_to_full_similarity_when_query_longer() {
-        // Quand la requête est plus longue que le texte, partial_similarity
-        // doit se comporter comme similarity classique.
+        // When the query is longer than the text, partial_similarity should
+        // behave like the standard similarity function.
         let partial = partial_similarity("hello world", "hello");
         let full = similarity("hello world", "hello");
         assert_eq!(partial, full);
@@ -414,7 +402,7 @@ mod tests {
 
     #[test]
     fn test_search_respects_min_similarity() {
-        let candidates = vec!["Jorge", "complètement différent"];
+        let candidates = vec!["Jorge", "completely different"];
         let config = SearchConfig::default().with_min_similarity(0.8);
 
         let results = search("Jorge", &candidates, &config);

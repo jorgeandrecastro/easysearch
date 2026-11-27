@@ -1,10 +1,9 @@
 // Copyright (C) 2026 Jorge Andre Castro
-// License: GPL-2.0-or-later
 //
-// Exemple : recherche floue dans une liste de noms, avec des fautes de
-// frappe volontaires pour illustrer la tolérance de l'algorithme.
+// Example: fuzzy search in a list of names, with intentional typos to
+// illustrate the algorithm's tolerance.
 //
-// Lancer avec : cargo run --example search_demo
+// Run with: cargo run --example search_demo
 
 use easysearch::{search, SearchConfig};
 
@@ -22,15 +21,15 @@ fn main() {
     let queries = ["Jroge", "andr", "borgess", "xyz"];
 
     println!("=========================================================");
-    println!("   EXEMPLE : Recherche floue avec EasySearch                ");
+    println!("   EXAMPLE: Fuzzy Search with EasySearch                   ");
     println!("=========================================================\n");
 
     for query in queries {
-        println!("Recherche : \"{query}\"");
+        println!("Search: \"{query}\"");
         let results = search(query, &candidates, &config);
 
         if results.is_empty() {
-            println!("  (aucun résultat suffisamment pertinent)\n");
+            println!("  (no sufficiently relevant result)\n");
             continue;
         }
 
